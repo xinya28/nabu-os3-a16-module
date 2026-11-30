@@ -6,16 +6,19 @@
 
 ## 前置条件
 
-内核必须已经带上笔侧键的固件修复，否则 `/dev/input/eventX` 上根本不会出现 `BTN_STYLUS`：
+1. **内核必须已经带上笔侧键的固件修复**，否则 `/dev/input/eventX` 上根本不会出现 `BTN_STYLUS`：
 
-- 使用本仓库 `nabu-os3-a16` 的 `v1.2.0` 及之后的内核（`kernel-src` 已内置补丁），或
-- 使用 `pen/` 里的脚本给现有 boot 镜像打过 25 字节固件补丁。
+   - 使用本仓库 `nabu-os3-a16` 的 `v1.2.0` 及之后的内核（`kernel-src` 已内置补丁），或
+   - 使用 `pen/` 里的脚本给现有 boot 镜像打过 25 字节固件补丁。
 
-确认方法：`getevent -pl /dev/input/event4` 的设备能力里应列出 `BTN_STYLUS` 与 `BTN_STYLUS2`。
+   确认方法：`getevent -pl /dev/input/event4` 的设备能力里应列出 `BTN_STYLUS` 与 `BTN_STYLUS2`。
+
+2. **在「完美横屏应用计划」模块里打开触控笔相关开关**：模块 → **（水龙）第三方触控笔管理和二代笔驱动** → 打开。
+   不打开这一项时，侧键事件不会产生，本模块也就收不到按键——这是实际使用中必须满足的前提。
 
 ## 安装
 
-在 KernelSU / BakaSU / ReSukiSU 管理器里刷入 `nabu_pen_buttons-v1.0.0.zip`，或解压到 `/data/adb/modules/nabu_pen_buttons`，然后重启。
+在 KernelSU / BakaSU / ReSukiSU 管理器里刷入 `nabu_pen_buttons-v1.0.1.zip`，或解压到 `/data/adb/modules/nabu_pen_buttons`，然后重启。
 
 重启后守护进程 `penbtnd` 会等 `sys.boot_completed=1` 再启动。
 
@@ -47,6 +50,11 @@
 - 长按在**松手时**触发（按满 `long_ms` 后再松开）。
 - 守护进程只读事件，不抓取（不 grab）设备，因此原有笔触、压感、倾斜数据不受影响，`BTN_STYLUS` 同时仍会送到前台应用。
 - 配置文件改动通过 mtime 检测，守护进程自动重载。
+
+## 注意
+
+- **耗电还没有测试**：守护进程平时阻塞在 `poll()` 上，笔不动时不占 CPU，但它对续航的实际影响（尤其长时间连续用笔）尚无实测数据。
+- 侧键要工作，前置条件里的两项缺一不可：内核带 25 字节固件补丁，且「完美横屏应用计划」模块中的「（水龙）第三方触控笔管理和二代笔驱动」处于打开状态。
 
 ## 日志
 
