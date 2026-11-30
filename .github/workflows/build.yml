@@ -34,8 +34,8 @@ jobs:
           set -e
           NAME=nabu_pen_buttons-$(grep '^version=' module.prop | cut -d= -f2 | sed 's/^v//').zip
           mkdir -p out/zip
-          cp -r module.prop service.sh uninstall.sh bin etc webroot README.md LICENSE THIRD_PARTY_NOTICES.md out/zip/
-          chmod 755 out/zip/service.sh out/zip/uninstall.sh out/zip/bin/penbtnd
+          cp -r module.prop service.sh uninstall.sh customize.sh bin etc webroot README.md LICENSE THIRD_PARTY_NOTICES.md out/zip/
+          chmod 755 out/zip/service.sh out/zip/uninstall.sh out/zip/customize.sh out/zip/bin/penbtnd
           (cd out/zip && zip -qr "../../$NAME" .)
           sha256sum "$NAME" > "$NAME.sha256"
           echo "NAME=$NAME" >> "$GITHUB_ENV"
