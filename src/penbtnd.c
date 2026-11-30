@@ -19,6 +19,7 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <sys/inotify.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -48,7 +49,6 @@ static char device_name[64] = "NVTCapacitivePen";
 static char config_path[256] = "/data/adb/pen-buttons/config.conf";
 static int long_ms = 500;
 static int double_ms = 300;
-static long long config_mtime = 0;
 static int verbose = 0;
 
 static long long now_ms(void)
@@ -92,14 +92,6 @@ static void parse_action(const char *value, struct action *out)
 	memcpy(out->type, value, n);
 	out->type[n] = 0;
 	strncpy(out->param, colon + 1, PARAM_MAX - 1);
-}
-
-static long long file_mtime(const char *path)
-{
-	struct stat st;
-	if (stat(path, &st) != 0)
-		return -1;
-	return (long long)st.st_mtime;
 }
 
 static void load_config(void)
@@ -215,7 +207,7 @@ static int find_device(void)
 		if (strncmp(de->d_name, "event", 5) != 0)
 			continue;
 		snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
-		int fd = open(path, O_RDONLY | O_CLOEXEC);
+		int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
 			continue;
 		char name[80] = { 0 };
@@ -232,6 +224,52 @@ static int find_device(void)
 	return -1;
 }
 
+static void handle_event(struct input_event *ev)
+{
+	if (ev->type != EV_KEY)
+		return;
+	for (int i = 0; i < 2; i++) {
+		struct btn *b = &btns[i];
+		if (ev->code != b->code)
+			continue;
+		if (ev->value == 1) {
+			b->down = 1;
+			b->down_ts = now_ms();
+		} else if (ev->value == 0 && b->down) {
+			b->down = 0;
+			long long dur = now_ms() - b->down_ts;
+			if (dur >= long_ms) {
+				b->pending_ts = 0;
+				fire(b, "long", &b->lng);
+			} else if (b->pending_ts) {
+				b->pending_ts = 0;
+				fire(b, "double", &b->dbl);
+			} else {
+				b->pending_ts = now_ms() + double_ms;
+			}
+		}
+	}
+}
+
+/* Only EV_KEY matters; ABS sampling would wake us hundreds of times per second. */
+static void mask_events(int fd)
+{
+	unsigned int types[] = { EV_ABS, EV_SYN, EV_MSC };
+	for (unsigned i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+		struct input_mask mask = { .type = types[i], .codes_size = 0, .codes_ptr = 0 };
+		if (ioctl(fd, EVIOCSMASK, &mask) < 0 && verbose)
+			logmsg("EVIOCSMASK type %u failed: %s", types[i], strerror(errno));
+	}
+}
+
+static int open_device(void)
+{
+	int fd = find_device();
+	if (fd >= 0)
+		mask_events(fd);
+	return fd;
+}
+
 int main(int argc, char **argv)
 {
 	for (int i = 1; i < argc; i++) {
@@ -245,66 +283,66 @@ int main(int argc, char **argv)
 		}
 	}
 	signal(SIGPIPE, SIG_IGN);
-	config_mtime = file_mtime(config_path);
 	load_config();
+
+	int ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+	if (ino >= 0)
+		inotify_add_watch(ino, config_path, IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_TO);
 
 	int fd = -1;
 	while (fd < 0) {
-		fd = find_device();
+		fd = open_device();
 		if (fd < 0) {
 			logmsg("pen device '%s' not found, retrying in 5s", device_name);
 			sleep(5);
 		}
 	}
 
-	struct input_event ev;
 	for (;;) {
 		long long now = now_ms();
-		long long deadline = now + 200;
+		long long deadline = -1;
 		for (int i = 0; i < 2; i++) {
-			if (btns[i].pending_ts && btns[i].pending_ts < deadline)
+			if (btns[i].pending_ts && (deadline < 0 || btns[i].pending_ts < deadline))
 				deadline = btns[i].pending_ts;
 		}
-		int timeout = (int)(deadline - now);
-		if (timeout < 0)
-			timeout = 0;
+		int timeout = -1;
+		if (deadline > 0) {
+			long long d = deadline - now;
+			timeout = d > 0 ? (int)d : 0;
+		}
 
-		struct pollfd pfd = { .fd = fd, .events = POLLIN };
-		int r = poll(&pfd, 1, timeout);
+		struct pollfd pfds[2];
+		int nfds = 1;
+		pfds[0].fd = fd;
+		pfds[0].events = POLLIN;
+		pfds[0].revents = 0;
+		if (ino >= 0) {
+			pfds[1].fd = ino;
+			pfds[1].events = POLLIN;
+			pfds[1].revents = 0;
+			nfds = 2;
+		}
+		int r = poll(pfds, nfds, timeout);
 		if (r < 0 && errno != EINTR) {
 			logmsg("poll failed: %s", strerror(errno));
 			break;
 		}
-		if (r > 0 && (pfd.revents & POLLIN)) {
-			ssize_t n = read(fd, &ev, sizeof(ev));
-			if (n == (ssize_t)sizeof(ev) && ev.type == EV_KEY) {
-				for (int i = 0; i < 2; i++) {
-					struct btn *b = &btns[i];
-					if (ev.code != b->code)
-						continue;
-					if (ev.value == 1) {
-						b->down = 1;
-						b->down_ts = now_ms();
-					} else if (ev.value == 0 && b->down) {
-						b->down = 0;
-						long long dur = now_ms() - b->down_ts;
-						if (dur >= long_ms) {
-							b->pending_ts = 0;
-							fire(b, "long", &b->lng);
-						} else if (b->pending_ts) {
-							b->pending_ts = 0;
-							fire(b, "double", &b->dbl);
-						} else {
-							b->pending_ts = now_ms() + double_ms;
-						}
-					}
-				}
-			} else if (n <= 0) {
+		if (r > 0 && (pfds[0].revents & POLLIN)) {
+			struct input_event evs[64];
+			ssize_t n;
+			while ((n = read(fd, evs, sizeof(evs))) > 0) {
+				int cnt = (int)(n / sizeof(struct input_event));
+				for (int k = 0; k < cnt; k++)
+					handle_event(&evs[k]);
+				if (cnt < (int)(sizeof(evs) / sizeof(evs[0])))
+					break;
+			}
+			if (n < 0 && errno != EAGAIN) {
 				logmsg("read error, reopening device");
 				close(fd);
 				fd = -1;
 				while (fd < 0) {
-					fd = find_device();
+					fd = open_device();
 					if (fd < 0)
 						sleep(5);
 				}
@@ -319,10 +357,13 @@ int main(int argc, char **argv)
 			}
 		}
 
-		long long m = file_mtime(config_path);
-		if (m > 0 && m != config_mtime) {
-			config_mtime = m;
+		if (r > 0 && nfds > 1 && (pfds[1].revents & POLLIN)) {
+			char buf[1024];
+			while (read(ino, buf, sizeof(buf)) > 0)
+				;
+			logmsg("config changed, reloading");
 			load_config();
+			inotify_add_watch(ino, config_path, IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_TO);
 		}
 	}
 	close(fd);
