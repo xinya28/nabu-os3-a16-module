@@ -71,13 +71,18 @@ pkill -f penbtnd
 
 ## 构建
 
-守护进程是单文件 C 程序，静态链接：
+守护进程是单文件 C 程序，静态链接。**构建在 CI 完成**：`.github/workflows/build.yml` 在 `ubuntu-latest` 上安装
+`gcc-aarch64-linux-gnu`，交叉编译 `src/penbtnd.c`，然后打包 zip；打 `v*` 标签时自动发布。仓库不提交二进制，
+`bin/penbtnd` 由流水线生成（见 `.gitignore`）。
+
+本地复现（可选，二者择一）：
 
 ```sh
+# Android NDK（bionic 静态链接，与 CI 产物略有差异）
 aarch64-linux-android21-clang -O2 -static -o bin/penbtnd src/penbtnd.c
+# 或 gcc 交叉工具链（与 CI 一致）
+aarch64-linux-gnu-gcc -O2 -static -o bin/penbtnd src/penbtnd.c
 ```
-
-`tools/build-daemon.sh` 封装了同一命令；CI（`.github/workflows/build.yml`）会校验源码可编译、脚本语法正确并打包 zip。
 
 ## 致谢
 
