@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>侧键自定义</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { opacity: .6; font-size: 12px; margin-bottom: 16px; }
+  .card { border: 1px solid rgba(128,128,128,.35); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .row label { font-size: 13px; opacity: .75; }
+  .ctl { display: grid; grid-template-columns: 116px 1fr; gap: 8px; }
+  select, input { width: 100%; padding: 7px 8px; font-size: 14px; border-radius: 8px;
+    border: 1px solid rgba(128,128,128,.45); background: transparent; color: inherit; }
+  input:disabled { opacity: .35; }
+  .bar { display: flex; gap: 8px; margin: 16px 0 8px; }
+  button { flex: 1; padding: 10px; font-size: 14px; border-radius: 10px; cursor: pointer;
+    border: 1px solid rgba(128,128,128,.45); background: transparent; color: inherit; }
+  button.primary { background: #3b6ef5; border-color: #3b6ef5; color: #fff; }
+  .status { font-size: 12px; opacity: .7; margin-top: 8px; min-height: 18px; white-space: pre-wrap; }
+  .hint { font-size: 12px; opacity: .6; }
+</style>
+</head>
+<body>
+<h1>侧键自定义</h1>
+<div class="sub">Dell PN7522W · 前键 BTN_STYLUS / 后键 BTN_STYLUS2 · 保存后约 1 秒生效</div>
+
+<div class="card">
+  <h2>前侧键</h2>
+  <div class="row"><label>单击</label><div class="ctl"><select id="front_single_type"></select><input id="front_single_param" placeholder="参数"></div></div>
+  <div class="row"><label>双击</label><div class="ctl"><select id="front_double_type"></select><input id="front_double_param" placeholder="参数"></div></div>
+  <div class="row"><label>长按</label><div class="ctl"><select id="front_long_type"></select><input id="front_long_param" placeholder="参数"></div></div>
+</div>
+
+<div class="card">
+  <h2>后侧键</h2>
+  <div class="row"><label>单击</label><div class="ctl"><select id="rear_single_type"></select><input id="rear_single_param" placeholder="参数"></div></div>
+  <div class="row"><label>双击</label><div class="ctl"><select id="rear_double_type"></select><input id="rear_double_param" placeholder="参数"></div></div>
+  <div class="row"><label>长按</label><div class="ctl"><select id="rear_long_type"></select><input id="rear_long_param" placeholder="参数"></div></div>
+</div>
+
+<div class="card">
+  <h2>时序</h2>
+  <div class="row"><label>长按</label><div class="ctl"><input id="long_ms" type="number" min="100" step="50"><span class="hint">毫秒</span></div></div>
+  <div class="row"><label>双击</label><div class="ctl"><input id="double_ms" type="number" min="100" step="50"><span class="hint">毫秒</span></div></div>
+</div>
+
+<div class="bar">
+  <button id="save" class="primary">保存并生效</button>
+  <button id="reload">重新载入</button>
+</div>
+<div class="status" id="status"></div>
+
+<script>
+const TYPES = [
+  ['none', '禁用'],
+  ['key',  '按键'],
+  ['app',  '启动应用'],
+  ['cmd',  '执行命令'],
+  ['shot', '截屏'],
+];
+const PARAM_HINT = {
+  key:  'KEYCODE_ 后的名称，如 BACK / HOME / APP_SWITCH',
+  app:  '包名，如 com.android.settings',
+  cmd:  '以 root 执行的命令',
+  shot: '无需参数',
+  none: '无需参数',
+};
+const PATH = '/data/adb/pen-buttons/config.conf';
+const GESTURES = ['single', 'double', 'long'];
+const BUTTONS = ['front', 'rear'];
+
+function fillSelect(el) {
+  el.innerHTML = '';
+  for (const [v, label] of TYPES) {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = label;
+    el.appendChild(o);
+  }
+}
+
+function bind(id) {
+  const sel = document.getElementById(id + '_type');
+  const inp = document.getElementById(id + '_param');
+  fillSelect(sel);
+  sel.addEventListener('change', () => syncParam(sel, inp));
+  syncParam(sel, inp);
+}
+function syncParam(sel, inp) {
+  const t = sel.value;
+  inp.disabled = (t === 'none' || t === 'shot');
+  inp.placeholder = PARAM_HINT[t] || '';
+  if (inp.disabled) inp.value = '';
+}
+
+function sh(cmd) {
+  if (!window.ksu || !ksu.exec) return Promise.resolve({ errno: -1, stdout: '', stderr: 'no ksu bridge' });
+  return ksu.exec(cmd, { cwd: '/' });
+}
+
+function utf8ToB64(s) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+}
+
+async function load() {
+  const r = await sh('cat ' + PATH);
+  if (r.errno !== 0) { status('读取配置失败：' + (r.stderr || r.errno)); return; }
+  const cfg = {};
+  for (const line of (r.stdout || '').split('\n')) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue;
+    const i = t.indexOf('=');
+    if (i < 0) continue;
+    cfg[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+  }
+  for (const b of BUTTONS) {
+    for (const g of GESTURES) {
+      const v = cfg[b + '_' + g] || 'none';
+      const i = v.indexOf(':');
+      const type = i < 0 ? v : v.slice(0, i);
+      const param = i < 0 ? '' : v.slice(i + 1);
+      const sel = document.getElementById(b + '_' + g + '_type');
+      const inp = document.getElementById(b + '_' + g + '_param');
+      sel.value = TYPES.some(t => t[0] === type) ? type : 'none';
+      syncParam(sel, inp);
+      inp.value = param;
+    }
+  }
+  document.getElementById('long_ms').value = cfg.long_ms || 500;
+  document.getElementById('double_ms').value = cfg.double_ms || 300;
+  status('已载入');
+}
+
+function status(msg) { document.getElementById('status').textContent = msg; }
+
+async function save() {
+  const lines = [
+    '# 由 WebUI 写入，字段含义见模块 README',
+    'device_name=' + (document.getElementById('device_name')?.value || 'NVTCapacitivePen'),
+    'long_ms=' + (document.getElementById('long_ms').value || 500),
+    'double_ms=' + (document.getElementById('double_ms').value || 300),
+  ];
+  for (const b of BUTTONS) {
+    for (const g of GESTURES) {
+      const type = document.getElementById(b + '_' + g + '_type').value;
+      const param = document.getElementById(b + '_' + g + '_param').value.trim();
+      lines.push(b + '_' + g + '=' + (type === 'none' ? 'none' : (type === 'shot' ? 'shot:' : type + ':' + param)));
+    }
+  }
+  const b64 = utf8ToB64(lines.join('\n') + '\n');
+  const r = await sh('mkdir -p /data/adb/pen-buttons && echo ' + b64 + ' | base64 -d > ' + PATH + ' && chmod 644 ' + PATH);
+  status(r.errno === 0 ? '已保存，约 1 秒内生效' : '保存失败：' + (r.stderr || r.errno));
+}
+
+for (const b of BUTTONS) for (const g of GESTURES) bind(b + '_' + g);
+document.getElementById('save').addEventListener('click', save);
+document.getElementById('reload').addEventListener('click', load);
+load().then(async () => {
+  const r = await sh("pgrep -f penbtnd >/dev/null && echo running || echo stopped");
+  if (r.errno === 0) status('守护进程：' + (r.stdout || '').trim());
+});
+</script>
+</body>
+</html>

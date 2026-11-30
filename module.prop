@@ -1,0 +1,6 @@
+id=nabu_pen_buttons
+name=侧键自定义（Dell PN7522W）
+version=v1.0.0
+versionCode=1
+author=xinya28
+description=把触控笔前/后侧键的单按、双击、长按映射为按键、启动应用、执行命令或截屏；配置在管理器 WebUI 中修改，保存即生效。
