@@ -1,0 +1,6 @@
+id=nabu_tuning
+name=nabu 调度与核心分配固化
+version=v1.0.0
+versionCode=1
+author=xinya28
+description=开机应用调度门限、频率限速与 cpuset 分配。数值来自平板实测能效曲线：小核每单位工作约大核的 1/2.5，因此中等负载留在小核、后台任务不占大核。

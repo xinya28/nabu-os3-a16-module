@@ -1,0 +1,66 @@
+name: build-module
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sched-tuning
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate module.prop
+        run: |
+          set -euo pipefail
+          f=module/module.prop
+          for k in id name version versionCode author description; do
+            grep -q "^${k}=" "$f" || { echo "module.prop missing $k"; exit 1; }
+          done
+          grep -qx 'id=nabu_tuning' "$f"
+          echo "::notice::module.prop ok"
+
+      - name: Shell syntax check
+        run: |
+          set -euo pipefail
+          for s in module/*.sh; do
+            sh -n "$s"
+            echo "ok $s"
+          done
+
+      - name: Package zip
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ( cd module && zip -r ../dist/nabu_tuning-1.0.0.zip \
+              module.prop service.sh customize.sh uninstall.sh )
+          unzip -l dist/nabu_tuning-1.0.0.zip
+          unzip -l dist/nabu_tuning-1.0.0.zip | grep -q ' module.prop' \
+            || { echo "module.prop must be at zip root"; exit 1; }
+          ( cd dist && sha256sum nabu_tuning-1.0.0.zip > SHA256SUMS )
+          cat dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nabu_tuning-1.0.0
+          path: dist/*
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/nabu_tuning-1.0.0.zip dist/SHA256SUMS \
+            --title "nabu_tuning ${GITHUB_REF_NAME}" \
+            --notes "调度与核心分配固化模块，详见 README。"
