@@ -1,0 +1,6 @@
+id=adb_keep_enabled
+name=ADB 保持开启
+version=1.0.0
+versionCode=1
+author=xinya28
+description=开机自动恢复上次的 USB 调试开关状态

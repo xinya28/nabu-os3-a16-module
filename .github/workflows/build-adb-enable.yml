@@ -1,0 +1,115 @@
+name: build-adb-enable
+
+# Packages the "ADB 保持开启" KernelSU module (module id: adb_keep_enabled) for
+# Xiaomi Pad 5 (nabu) on HyperOS 3 / Android 16.
+#
+# The module payload is the exact content running on the device:
+#   module.prop   metadata (id adb_keep_enabled, versionCode 1)
+#   service.sh    waits for sys.boot_completed, then re-applies the last known
+#                 USB-debugging state 9 times / 10 s apart and keeps recording
+#                 the current state for the next boot
+# plus customize.sh (post-install permissions) and uninstall.sh (state cleanup).
+#
+# Concurrency: own group, never shared, cancel-in-progress false. A kernel build
+# lives in a different repository (nabu-HyperOS3-A16) with cancel-in-progress
+# enabled; nothing here may touch that group.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: adb-enable
+  cancel-in-progress: false
+
+env:
+  MODULE_ID: adb_keep_enabled
+  MODULE_VERSION: "1.0.0"
+
+jobs:
+  build:
+    name: package module
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check module sources
+        run: |
+          set -euo pipefail
+          grep -qx 'id=adb_keep_enabled' module/module.prop
+          grep -qx 'versionCode=1' module/module.prop
+          grep -q '^version=1.0.0$' module/module.prop
+          for f in module/service.sh module/customize.sh module/uninstall.sh; do
+            test -f "$f"
+            sh -n "$f"
+            echo "syntax ok: $f"
+          done
+          ls -l module
+
+      - name: Pack module zip
+        run: |
+          set -euo pipefail
+          rm -rf build/module dist
+          mkdir -p build/module dist
+          cp module/module.prop module/service.sh module/customize.sh module/uninstall.sh build/module/
+          chmod 0755 build/module/service.sh build/module/customize.sh build/module/uninstall.sh
+          chmod 0644 build/module/module.prop
+          cd build/module
+          zip -r9 "../../dist/${MODULE_ID}-${MODULE_VERSION}.zip" . -x '.*'
+          cd ../..
+          echo "--- zip contents ---"
+          unzip -l "dist/${MODULE_ID}-${MODULE_VERSION}.zip"
+          # module.prop must sit at the zip root, not in a subdirectory
+          unzip -Z1 "dist/${MODULE_ID}-${MODULE_VERSION}.zip" | grep -qx 'module.prop'
+
+      - name: Checksums and summary
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "${MODULE_ID}-${MODULE_VERSION}.zip" | tee sha256sums.txt
+          {
+            echo "### ${MODULE_ID} ${MODULE_VERSION}"
+            echo ""
+            echo "| item | value |"
+            echo "|---|---|"
+            echo "| zip | \`${MODULE_ID}-${MODULE_VERSION}.zip\` ($(stat -c%s "${MODULE_ID}-${MODULE_VERSION}.zip") bytes) |"
+            echo "| sha256 | \`$(sha256sum "${MODULE_ID}-${MODULE_VERSION}.zip" | cut -d' ' -f1)\` |"
+            echo ""
+            echo "Install: flash the zip from the KSU manager (or unzip to"
+            echo "/data/adb/modules/${MODULE_ID}), then reboot. Remove the module"
+            echo "directory and reboot to roll back."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: adb-enable-${{ github.run_number }}
+          path: |
+            dist/*.zip
+            dist/sha256sums.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish release (tag push only)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/${MODULE_ID}-${MODULE_VERSION}.zip" \
+            dist/sha256sums.txt \
+            --title "adb_keep_enabled ${MODULE_VERSION}" \
+            --notes "小米平板 5（nabu）KSU 模块：开机自动恢复上次的 USB 调试开关状态。" \
+            --verify-tag
+          gh release view "$GITHUB_REF_NAME" --json tagName,assets
