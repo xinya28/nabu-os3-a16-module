@@ -18,7 +18,7 @@
 
 ## 安装
 
-在 KernelSU / BakaSU / ReSukiSU 管理器里刷入 `nabu_pen_buttons-v1.0.1.zip`，或解压到 `/data/adb/modules/nabu_pen_buttons`，然后重启。
+在 KernelSU / BakaSU / ReSukiSU 管理器里刷入 Releases 页面最新的 `nabu_pen_buttons-<版本号>.zip`，或解压到 `/data/adb/modules/nabu_pen_buttons`，然后重启。
 
 重启后守护进程 `penbtnd` 会等 `sys.boot_completed=1` 再启动。
 
@@ -49,7 +49,7 @@
 - 单击动作在**松手后**延迟 `double_ms` 才触发，用来区分双击；双击与长按不受此延迟影响。
 - 长按在**松手时**触发（按满 `long_ms` 后再松开）。
 - 守护进程只读事件，不抓取（不 grab）设备，因此原有笔触、压感、倾斜数据不受影响，`BTN_STYLUS` 同时仍会送到前台应用。
-- 配置文件改动通过 mtime 检测，守护进程自动重载。
+- 配置文件改动通过 `inotify` 监听，守护进程自动重载，平时不轮询。
 
 ## 注意
 
