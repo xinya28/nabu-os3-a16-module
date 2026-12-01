@@ -13,6 +13,13 @@ log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 cfg() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
 val() { v=$(cfg "$1"); [ -n "$v" ] || v=$2; echo "$v"; }
 
+# 串行化：WebUI 保存与 service.sh 的监督循环可能同时调用，并发会拉起重复的守护进程
+LOCK=/data/local/tmp/nabu_toolbox.apply.lock
+if ! mkdir "$LOCK" 2>/dev/null; then
+	exit 0
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+
 apply_sched() {
 	if [ "$(cfg sched_enabled)" = "1" ]; then
 		up=$(val sched_upmigrate 98)
