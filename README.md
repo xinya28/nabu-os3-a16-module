@@ -5,8 +5,25 @@
 
 小米平板 5（`nabu`，HyperOS 3 / Android 16）的四合一 KernelSU 模块。原先分属 `sched-tuning`、
 `battery-fix`、`adb-enable`、`pen-buttons` 四个模块，现在合并成一个，在管理器的模块页（WebUI）里逐个开关。
-那四个分支已于 2026-12-02 删除（本仓库同时从 `nabu-os3-a16-module` 改名为 `nabu-os3-a16-toolbox`），
-但它们的 release 资产仍在 Releases 里，需要单独安装或回退时可以直接下载。
+那四个模块的分支与 release 已于 2026-12-02 删除（仓库同时从 `nabu-os3-a16-module` 改名为
+`nabu-os3-a16-toolbox`），本仓库现在只维护 `nabu_toolbox`。
+
+## 界面
+
+WebUI 采用 Miuix 风格，按功能分区：
+
+- **首页**：四个功能开关 + 运行状态（迁移门限、侧键守护进程、电池 overlay）。
+- **调度与核心分配**：迁移门限、rotate_big、升降频限速、cpuset 分配。
+- **电池容量显示修正** / **ADB 保活**：各自一页，说明作用与生效时机。
+- **触控笔侧键**：时序参数与前/后键六种手势的映射。
+
+开关改动会立即写入配置并调用 `apply.sh`；电池容量修正例外，需重启生效。
+
+## 更新检查
+
+`module.prop` 里的 `updateJson` 指向本仓库的 [`update.json`](update.json)，
+管理器可以直接检测新版本并从 Releases 下载。发布新版本时同步更新该文件里的
+`version`、`versionCode`、`zipUrl` 与 `CHANGELOG.md`。
 
 ## 功能与生效时机
 

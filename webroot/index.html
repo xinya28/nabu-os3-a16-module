@@ -2,244 +2,609 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>nabu 工具箱</title>
 <style>
-  :root { color-scheme: light dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  .sub { opacity: .6; font-size: 12px; margin-bottom: 16px; }
-  .card { border: 1px solid rgba(128,128,128,.35); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-  .card h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
-  .sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
-  .sw + .sw { border-top: 1px solid rgba(128,128,128,.18); }
-  .sw label { font-size: 14px; }
-  .sw small { display: block; font-size: 12px; opacity: .6; }
-  input[type=checkbox] { width: 22px; height: 22px; accent-color: #3b6ef5; }
-  .row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .row label { font-size: 13px; opacity: .75; }
-  .ctl { display: grid; grid-template-columns: 116px 1fr; gap: 8px; }
-  select, input[type=number], input[type=text] { width: 100%; padding: 7px 8px; font-size: 14px; border-radius: 8px;
-    border: 1px solid rgba(128,128,128,.45); background: transparent; color: inherit; }
-  input:disabled { opacity: .35; }
-  .bar { display: flex; gap: 8px; margin: 16px 0 8px; }
-  button { flex: 1; padding: 10px; font-size: 14px; border-radius: 10px; cursor: pointer;
-    border: 1px solid rgba(128,128,128,.45); background: transparent; color: inherit; }
-  button.primary { background: #3b6ef5; border-color: #3b6ef5; color: #fff; }
-  .status { font-size: 12px; opacity: .7; margin-top: 8px; min-height: 18px; white-space: pre-wrap; }
-  .hint { font-size: 12px; opacity: .6; }
-  details { margin-top: 8px; }
-  summary { cursor: pointer; font-size: 13px; opacity: .8; }
+  :root {
+    --accent: #3482ff;
+    --accent-press: #2a6ad4;
+    --bg: #f2f3f5;
+    --card: #ffffff;
+    --text: #000000;
+    --text-2: #7f7f7f;
+    --text-3: #b0b0b0;
+    --line: rgba(0, 0, 0, .07);
+    --radius: 16px;
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, .04);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #ffffff;
+      --text-2: #8e8e93;
+      --text-3: #5a5a5e;
+      --line: rgba(255, 255, 255, .09);
+      --card-shadow: none;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.45 "MiSans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* ── app bar ── */
+  .appbar {
+    position: sticky; top: 0; z-index: 10;
+    display: grid; grid-template-columns: 48px 1fr 48px; align-items: center;
+    height: 56px; padding: 0 4px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: .5px solid var(--line);
+  }
+  .appbar .title { font-size: 17px; font-weight: 600; text-align: center; }
+  .appbar button {
+    width: 40px; height: 40px; margin: 0 4px; border: 0; border-radius: 50%;
+    background: transparent; color: var(--text); font-size: 20px; line-height: 1;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .appbar button:active { background: var(--line); }
+  .appbar button[hidden] { visibility: hidden; display: flex; }
+
+  main { padding: 8px 16px 96px; }
+
+  /* ── hero ── */
+  .hero {
+    background: var(--card); border-radius: var(--radius); box-shadow: var(--card-shadow);
+    padding: 18px; display: flex; gap: 14px; align-items: center; margin-bottom: 8px;
+  }
+  .hero .logo {
+    width: 52px; height: 52px; border-radius: 14px; flex: 0 0 52px;
+    background: linear-gradient(135deg, #4a90ff, #2f6bff);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 24px; font-weight: 700;
+  }
+  .hero h1 { margin: 0; font-size: 19px; font-weight: 600; }
+  .hero .sub { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+  .pill {
+    display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px;
+    background: rgba(52, 130, 255, .12); color: var(--accent); margin-top: 6px;
+  }
+
+  /* ── groups ── */
+  .label { color: var(--text-2); font-size: 13px; margin: 20px 4px 8px; }
+  .group {
+    background: var(--card); border-radius: var(--radius); box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 16px; min-height: 56px;
+  }
+  .row + .row { box-shadow: inset 0 .5px 0 var(--line); }
+  .row .icon {
+    width: 32px; height: 32px; border-radius: 10px; flex: 0 0 32px;
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+    background: rgba(52, 130, 255, .1);
+  }
+  .row .body { flex: 1 1 auto; min-width: 0; }
+  .row .name { font-size: 15px; }
+  .row .desc { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .row .value { font-size: 13px; color: var(--text-2); flex: 0 0 auto; max-width: 45%;
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.tappable { cursor: pointer; }
+  .row.tappable:active { background: rgba(127, 127, 127, .08); }
+  .chev { color: var(--text-3); font-size: 18px; flex: 0 0 auto; }
+
+  /* ── switch (miuix) ── */
+  .switch { position: relative; width: 46px; height: 28px; flex: 0 0 46px; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .switch span {
+    position: absolute; inset: 0; border-radius: 999px; background: rgba(120, 120, 128, .3);
+    transition: background .18s;
+  }
+  .switch span::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+    transition: transform .18s;
+  }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:disabled + span { opacity: .4; }
+
+  /* ── detail pages ── */
+  .view[hidden] { display: none; }
+  .field { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .field + .field { box-shadow: inset 0 .5px 0 var(--line); }
+  .field label { flex: 1 1 auto; font-size: 15px; }
+  .field .hint { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .field input[type=number], .field input[type=text], .field select {
+    flex: 0 0 118px; width: 118px; padding: 9px 10px; font-size: 15px; text-align: right;
+    color: var(--text); background: var(--bg); border: .5px solid var(--line);
+    border-radius: 10px; font-family: inherit;
+  }
+  .field input:disabled { opacity: .4; }
+  .mapping { padding: 12px 16px; }
+  .mapping .gesture { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+  .mapping .gesture + .gesture { box-shadow: inset 0 .5px 0 var(--line); }
+  .mapping .g-label { flex: 0 0 44px; font-size: 14px; color: var(--text-2); }
+  .mapping select { flex: 0 0 104px; width: 104px; }
+  .mapping input { flex: 1 1 auto; min-width: 0; text-align: left; }
+  .note {
+    font-size: 12px; color: var(--text-2); padding: 12px 16px; line-height: 1.6;
+    box-shadow: inset 0 .5px 0 var(--line);
+  }
+
+  /* ── bottom action ── */
+  .savebar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(12px); border-top: .5px solid var(--line);
+  }
+  .savebar button {
+    width: 100%; height: 46px; border: 0; border-radius: 23px; font-size: 16px;
+    font-family: inherit; color: #fff; background: var(--accent); cursor: pointer;
+  }
+  .savebar button:active { background: var(--accent-press); }
+  .savebar button.danger { background: var(--card); color: var(--text); border: .5px solid var(--line); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%) translateY(8px);
+    background: rgba(0, 0, 0, .8); color: #fff; font-size: 13px; padding: 9px 16px;
+    border-radius: 999px; opacity: 0; pointer-events: none; transition: all .2s; z-index: 30;
+    max-width: 80vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
-<h1>nabu 工具箱</h1>
-<div class="sub">小米平板 5 · 调度 / 电池容量 / ADB 保活 / 侧键 四合一</div>
 
-<div class="card">
-  <h2>功能开关</h2>
-  <div class="sw">
-    <label>调度与核心分配<small>写入迁移门限、频率限速、cpuset；运行期被 ROM 改动会自动写回</small></label>
-    <input type="checkbox" id="sched_enabled">
-  </div>
-  <div class="sw">
-    <label>电池容量显示修正<small>把 1000 mAh 修正为 8720 mAh，<b>改动需重启生效</b></small></label>
-    <input type="checkbox" id="battery_overlay_enabled">
-  </div>
-  <div class="sw">
-    <label>ADB 保活<small>重启后自动恢复上次的 USB 调试开关</small></label>
-    <input type="checkbox" id="adb_keep_enabled">
-  </div>
-  <div class="sw">
-    <label>触控笔侧键<small>需要内核带侧键固件补丁，且「完美横屏应用计划」的触控笔开关已打开</small></label>
-    <input type="checkbox" id="pen_enabled">
-  </div>
+<header class="appbar">
+  <button id="back" hidden aria-label="返回">‹</button>
+  <div class="title" id="apptitle">nabu 工具箱</div>
+  <button id="refresh" aria-label="刷新">⟳</button>
+</header>
+
+<main>
+  <!-- 首页：只放开关与状态 -->
+  <section class="view" id="view-home">
+    <div class="hero">
+      <div class="logo">n</div>
+      <div>
+        <h1>nabu 工具箱</h1>
+        <div class="sub">小米平板 5 · HyperOS 3 / Android 16</div>
+        <span class="pill" id="version-pill">v1.0.1</span>
+      </div>
+    </div>
+
+    <div class="label">功能</div>
+    <div class="group">
+      <div class="row tappable" data-go="sched">
+        <div class="icon">⚙</div>
+        <div class="body">
+          <div class="name">调度与核心分配</div>
+          <div class="desc">迁移门限、频率限速、cpuset</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-sched"><span></span></label>
+        <div class="chev">›</div>
+      </div>
+      <div class="row tappable" data-go="battery">
+        <div class="icon">🔋</div>
+        <div class="body">
+          <div class="name">电池容量显示修正</div>
+          <div class="desc">1000 → 8720 mAh，重启生效</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-battery"><span></span></label>
+        <div class="chev">›</div>
+      </div>
+      <div class="row tappable" data-go="adb">
+        <div class="icon">🔌</div>
+        <div class="body">
+          <div class="name">ADB 保活</div>
+          <div class="desc">重启后恢复上次的调试开关</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-adb"><span></span></label>
+        <div class="chev">›</div>
+      </div>
+      <div class="row tappable" data-go="pen">
+        <div class="icon">✎</div>
+        <div class="body">
+          <div class="name">触控笔侧键</div>
+          <div class="desc">单击 / 双击 / 长按映射</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-pen"><span></span></label>
+        <div class="chev">›</div>
+      </div>
+    </div>
+
+    <div class="label">状态</div>
+    <div class="group">
+      <div class="row"><div class="body"><div class="name">迁移门限</div></div><div class="value" id="st-margins">—</div></div>
+      <div class="row"><div class="body"><div class="name">侧键守护进程</div></div><div class="value" id="st-pen">—</div></div>
+      <div class="row"><div class="body"><div class="name">电池 overlay</div></div><div class="value" id="st-overlay">—</div></div>
+    </div>
+  </section>
+
+  <!-- 调度 -->
+  <section class="view" id="view-sched" hidden>
+    <div class="label">迁移门限</div>
+    <div class="group">
+      <div class="field">
+        <label>upmigrate<span class="hint">越大越难迁到大核</span></label>
+        <input type="number" id="f-up" min="1" max="100">
+      </div>
+      <div class="field">
+        <label>downmigrate<span class="hint">越大越早回落小核</span></label>
+        <input type="number" id="f-down" min="1" max="100">
+      </div>
+      <div class="field">
+        <label>rotate_big<span class="hint">0 = 不在三个大核间轮转</span></label>
+        <input type="number" id="f-rotate" min="0" max="1">
+      </div>
+    </div>
+
+    <div class="label">频率与核心</div>
+    <div class="group">
+      <div class="field">
+        <label>升频限速<span class="hint">微秒</span></label>
+        <input type="number" id="f-url" min="0" step="1000">
+      </div>
+      <div class="field">
+        <label>降频限速<span class="hint">微秒</span></label>
+        <input type="number" id="f-drl" min="0" step="1000">
+      </div>
+      <div class="field">
+        <label>background<span class="hint">如 0-1</span></label>
+        <input type="text" id="f-bg">
+      </div>
+      <div class="field">
+        <label>sys-background<span class="hint">如 0-2</span></label>
+        <input type="text" id="f-sbg">
+      </div>
+    </div>
+    <div class="note">关闭上面的开关会把这些值写回 ROM 默认：95 / 85 / 1 / 0 / 1000 / 0-2 / 0-3。</div>
+  </section>
+
+  <!-- 电池 -->
+  <section class="view" id="view-battery" hidden>
+    <div class="group">
+      <div class="row">
+        <div class="body">
+          <div class="name">电池容量显示修正</div>
+          <div class="desc">静态 RRO，覆盖 framework-res 的 power_profile</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-battery-2"><span></span></label>
+      </div>
+      <div class="note">
+        模块在开机 <b>post-fs-data</b> 阶段把 <code>BatteryCapacity.apk</code> 叠到 <code>/product/overlay</code>，
+        让系统把电池容量从错的 1000 mAh 报成 8720 mAh。不替换 framework-res 本体。
+        <br><br>
+        开关只影响<b>下一次开机</b>是否挂载，改完需要重启。<br>
+        当前状态：<span id="st-overlay-2">—</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADB -->
+  <section class="view" id="view-adb" hidden>
+    <div class="group">
+      <div class="row">
+        <div class="body">
+          <div class="name">ADB 保活</div>
+          <div class="desc">开机恢复上次的 USB 调试开关</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-adb-2"><span></span></label>
+      </div>
+      <div class="note">
+        开机后在后台恢复上一次的「USB 调试」状态，并在启动阶段反复核对，
+        防止 ROM 稍后又把它关掉。只翻转系统开关，不添加任何授权公钥——新电脑首次连接仍需在设备上确认。
+      </div>
+    </div>
+  </section>
+
+  <!-- 侧键 -->
+  <section class="view" id="view-pen" hidden>
+    <div class="group">
+      <div class="row">
+        <div class="body">
+          <div class="name">侧键映射</div>
+          <div class="desc">Dell PN7522W · 前键 / 后键</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="sw-pen-2"><span></span></label>
+      </div>
+    </div>
+
+    <div class="label">时序</div>
+    <div class="group">
+      <div class="field"><label>长按阈值<span class="hint">毫秒</span></label><input type="number" id="f-long" min="100" step="50"></div>
+      <div class="field"><label>双击间隔<span class="hint">毫秒</span></label><input type="number" id="f-double" min="100" step="50"></div>
+    </div>
+
+    <div class="label">前键</div>
+    <div class="group"><div class="mapping" id="map-front"></div></div>
+
+    <div class="label">后键</div>
+    <div class="group"><div class="mapping" id="map-rear"></div></div>
+
+    <div class="note">
+      动作写法：<code>按键</code> 填 <code>KEYCODE_</code> 之后的名称；<code>启动应用</code> 填包名；
+      <code>执行命令</code> 以 root 运行；<code>截屏</code> 保存到 <code>/sdcard/Pictures/Screenshots</code>。
+      <br><br>
+      需要内核带侧键固件补丁，且「完美横屏应用计划」里的触控笔开关已打开。
+    </div>
+  </section>
+</main>
+
+<div class="savebar" id="savebar" hidden>
+  <button id="save">保存</button>
 </div>
-
-<div class="card">
-  <h2>调度参数</h2>
-  <div class="row"><label>upmigrate</label><div class="ctl"><input id="sched_upmigrate" type="number" min="1" max="100"><span class="hint">越大越难迁到大核</span></div></div>
-  <div class="row"><label>downmigrate</label><div class="ctl"><input id="sched_downmigrate" type="number" min="1" max="100"><span class="hint">越大越早回落小核</span></div></div>
-  <div class="row"><label>rotate_big</label><div class="ctl"><input id="sched_rotate_big" type="number" min="0" max="1"><span class="hint">0=不在三个大核间轮转</span></div></div>
-  <div class="row"><label>升频限速</label><div class="ctl"><input id="sched_up_rate_limit_us" type="number" min="0" step="1000"><span class="hint">微秒</span></div></div>
-  <div class="row"><label>降频限速</label><div class="ctl"><input id="sched_down_rate_limit_us" type="number" min="0" step="1000"><span class="hint">微秒</span></div></div>
-  <div class="row"><label>background</label><div class="ctl"><input id="cpuset_background" type="text"><span class="hint">如 0-1</span></div></div>
-  <div class="row"><label>sys-background</label><div class="ctl"><input id="cpuset_system_background" type="text"><span class="hint">如 0-2</span></div></div>
-</div>
-
-<details class="card">
-  <summary>触控笔侧键映射（展开）</summary>
-  <div class="row"><label>长按阈值</label><div class="ctl"><input id="long_ms" type="number" min="100" step="50"><span class="hint">毫秒</span></div></div>
-  <div class="row"><label>双击间隔</label><div class="ctl"><input id="double_ms" type="number" min="100" step="50"><span class="hint">毫秒</span></div></div>
-  <div id="mapping"></div>
-</details>
-
-<div class="bar">
-  <button id="save" class="primary">保存并生效</button>
-  <button id="reload">重新载入</button>
-</div>
-<div class="status" id="status"></div>
+<div class="toast" id="toast"></div>
 
 <script>
+'use strict';
+
+const CONF = '/data/adb/nabu_toolbox/config.conf';
+const APPLY = '/data/adb/modules/nabu_toolbox/apply.sh';
+
 const TYPES = [
   ['none', '禁用'],
-  ['key',  '按键'],
-  ['app',  '启动应用'],
-  ['cmd',  '执行命令'],
+  ['key', '按键'],
+  ['app', '启动应用'],
+  ['cmd', '执行命令'],
   ['shot', '截屏'],
 ];
 const PARAM_HINT = {
-  key:  'KEYCODE_ 后的名称，如 BACK / HOME / APP_SWITCH',
-  app:  '包名，如 com.android.settings',
-  cmd:  '以 root 执行的命令',
+  key: '如 BACK / HOME / APP_SWITCH',
+  app: '如 com.android.settings',
+  cmd: '以 root 执行',
   shot: '无需参数',
   none: '无需参数',
 };
-const CONF = '/data/adb/nabu_toolbox/config.conf';
-const APPLY = '/data/adb/modules/nabu_toolbox/apply.sh';
-const BUTTONS = ['front', 'rear'];
-const GESTURES = ['single', 'double', 'long'];
-const GESTURE_LABEL = { single: '单击', double: '双击', long: '长按' };
-const BUTTON_LABEL = { front: '前键', rear: '后键' };
+const BUTTONS = [['front', '前键'], ['rear', '后键']];
+const GESTURES = [['single', '单击'], ['double', '双击'], ['long', '长按']];
+
+const $ = (id) => document.getElementById(id);
+const state = { cfg: {}, view: 'home' };
 
 function sh(cmd) {
   if (!window.ksu || !ksu.exec) return Promise.resolve({ errno: -1, stdout: '', stderr: 'no ksu bridge' });
   return ksu.exec(cmd, { cwd: '/' });
 }
-function utf8ToB64(s) {
+function b64(s) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 }
-function status(msg) { document.getElementById('status').textContent = msg; }
-
-function buildMapping() {
-  const box = document.getElementById('mapping');
-  for (const b of BUTTONS) {
-    const h = document.createElement('div');
-    h.style.margin = '10px 0 4px';
-    h.style.fontSize = '13px';
-    h.style.opacity = '.75';
-    h.textContent = BUTTON_LABEL[b];
-    box.appendChild(h);
-    for (const g of GESTURES) {
-      const id = b + '_' + g;
-      const row = document.createElement('div');
-      row.className = 'row';
-      row.innerHTML =
-        '<label>' + GESTURE_LABEL[g] + '</label>' +
-        '<div class="ctl"><select id="' + id + '_type"></select>' +
-        '<input id="' + id + '_param" type="text" placeholder="参数"></div>';
-      box.appendChild(row);
-      const sel = row.querySelector('select');
-      for (const [v, label] of TYPES) {
-        const o = document.createElement('option');
-        o.value = v; o.textContent = label;
-        sel.appendChild(o);
-      }
-      const inp = row.querySelector('input');
-      sel.addEventListener('change', () => syncParam(sel, inp));
-      syncParam(sel, inp);
-    }
-  }
-}
-function syncParam(sel, inp) {
-  const t = sel.value;
-  inp.disabled = (t === 'none' || t === 'shot');
-  inp.placeholder = PARAM_HINT[t] || '';
-  if (inp.disabled) inp.value = '';
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
+/* ── 配置读写 ── */
 function parseConf(text) {
   const cfg = {};
   for (const line of (text || '').split('\n')) {
-    const t = line.trim();
-    if (!t || t.startsWith('#')) continue;
-    const i = t.indexOf('=');
+    const s = line.trim();
+    if (!s || s.startsWith('#')) continue;
+    const i = s.indexOf('=');
     if (i < 0) continue;
-    cfg[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+    cfg[s.slice(0, i).trim()] = s.slice(i + 1).trim();
   }
   return cfg;
 }
 
-async function load() {
-  const r = await sh('cat ' + CONF);
-  if (r.errno !== 0) { status('读取配置失败：' + (r.stderr || r.errno)); return; }
-  const cfg = parseConf(r.stdout);
-  for (const k of ['sched_enabled', 'battery_overlay_enabled', 'adb_keep_enabled', 'pen_enabled']) {
-    document.getElementById(k).checked = cfg[k] !== '0';
+function buildConf(c) {
+  const lines = [
+    '# 由 WebUI 写入；字段含义见模块 README',
+    'sched_enabled=' + c.sched_enabled,
+    'battery_overlay_enabled=' + c.battery_overlay_enabled,
+    'adb_keep_enabled=' + c.adb_keep_enabled,
+    'pen_enabled=' + c.pen_enabled,
+    'sched_upmigrate=' + c.sched_upmigrate,
+    'sched_downmigrate=' + c.sched_downmigrate,
+    'sched_rotate_big=' + c.sched_rotate_big,
+    'sched_up_rate_limit_us=' + c.sched_up_rate_limit_us,
+    'sched_down_rate_limit_us=' + c.sched_down_rate_limit_us,
+    'cpuset_background=' + c.cpuset_background,
+    'cpuset_system_background=' + c.cpuset_system_background,
+    'device_name=NVTCapacitivePen',
+    'long_ms=' + c.long_ms,
+    'double_ms=' + c.double_ms,
+  ];
+  for (const [b] of BUTTONS) for (const [g] of GESTURES) lines.push(b + '_' + g + '=' + c[b + '_' + g]);
+  return lines.join('\n') + '\n';
+}
+
+async function writeAndApply() {
+  const text = buildConf(state.cfg);
+  const cmd = 'mkdir -p /data/adb/nabu_toolbox && echo ' + b64(text) + ' | base64 -d > ' + CONF +
+              ' && chmod 644 ' + CONF + ' && sh ' + APPLY + ' >/dev/null 2>&1';
+  const r = await sh(cmd);
+  if (r.errno !== 0) { toast('保存失败：' + (r.stderr || r.errno)); return false; }
+  return true;
+}
+
+/* ── 渲染 ── */
+function fillInputs() {
+  const c = state.cfg;
+  $('f-up').value = c.sched_upmigrate || 98;
+  $('f-down').value = c.sched_downmigrate || 90;
+  $('f-rotate').value = c.sched_rotate_big ?? 0;
+  $('f-url').value = c.sched_up_rate_limit_us || 20000;
+  $('f-drl').value = c.sched_down_rate_limit_us || 30000;
+  $('f-bg').value = c.cpuset_background || '0-1';
+  $('f-sbg').value = c.cpuset_system_background || '0-2';
+  $('f-long').value = c.long_ms || 500;
+  $('f-double').value = c.double_ms || 300;
+
+  const on = (v) => v !== '0';
+  for (const id of ['sw-sched', 'sw-battery', 'sw-adb', 'sw-pen', 'sw-battery-2', 'sw-adb-2', 'sw-pen-2']) {
+    const el = $(id);
+    if (!el) continue;
+    if (id.includes('sched')) el.checked = on(c.sched_enabled);
+    else if (id.includes('battery')) el.checked = on(c.battery_overlay_enabled);
+    else if (id.includes('adb')) el.checked = on(c.adb_keep_enabled);
+    else if (id.includes('pen')) el.checked = on(c.pen_enabled);
   }
-  for (const k of ['sched_upmigrate', 'sched_downmigrate', 'sched_rotate_big', 'sched_up_rate_limit_us',
-                   'sched_down_rate_limit_us', 'cpuset_background', 'cpuset_system_background', 'long_ms', 'double_ms']) {
-    const el = document.getElementById(k);
-    if (el && cfg[k] !== undefined) el.value = cfg[k];
-  }
-  for (const b of BUTTONS) {
-    for (const g of GESTURES) {
-      const v = cfg[b + '_' + g] || 'none';
+
+  for (const [b] of BUTTONS) {
+    const box = $('map-' + b);
+    box.innerHTML = '';
+    for (const [g, label] of GESTURES) {
+      const v = c[b + '_' + g] || 'none';
       const i = v.indexOf(':');
       const type = i < 0 ? v : v.slice(0, i);
       const param = i < 0 ? '' : v.slice(i + 1);
-      const sel = document.getElementById(b + '_' + g + '_type');
-      const inp = document.getElementById(b + '_' + g + '_param');
-      sel.value = TYPES.some(t => t[0] === type) ? type : 'none';
-      syncParam(sel, inp);
+
+      const row = document.createElement('div');
+      row.className = 'gesture';
+      const lab = document.createElement('div');
+      lab.className = 'g-label';
+      lab.textContent = label;
+
+      const sel = document.createElement('select');
+      for (const [tv, tl] of TYPES) {
+        const o = document.createElement('option');
+        o.value = tv; o.textContent = tl;
+        sel.appendChild(o);
+      }
+      sel.value = TYPES.some((t) => t[0] === type) ? type : 'none';
+
+      const inp = document.createElement('input');
+      inp.type = 'text';
       inp.value = param;
+      const sync = () => {
+        const t = sel.value;
+        inp.disabled = (t === 'none' || t === 'shot');
+        inp.placeholder = PARAM_HINT[t] || '';
+        if (inp.disabled) inp.value = '';
+      };
+      sel.addEventListener('change', sync);
+      sync();
+
+      row.append(lab, sel, inp);
+      box.appendChild(row);
+      sel.dataset.key = b + '_' + g + '_type';
+      inp.dataset.key = b + '_' + g + '_param';
     }
   }
-  status('已载入');
 }
 
-function actionOf(b, g) {
-  const type = document.getElementById(b + '_' + g + '_type').value;
-  const param = document.getElementById(b + '_' + g + '_param').value.trim();
-  if (type === 'none') return 'none';
-  if (type === 'shot') return 'shot:';
-  return type + ':' + param;
-}
+function collectInputs() {
+  const c = state.cfg;
+  for (const id of ['sched', 'battery', 'adb', 'pen']) {
+    const el = $('sw-' + id);
+    if (el) c[id === 'sched' ? 'sched_enabled' : id === 'battery' ? 'battery_overlay_enabled'
+      : id === 'adb' ? 'adb_keep_enabled' : 'pen_enabled'] = el.checked ? '1' : '0';
+  }
+  c.sched_upmigrate = $('f-up').value || 98;
+  c.sched_downmigrate = $('f-down').value || 90;
+  c.sched_rotate_big = $('f-rotate').value || 0;
+  c.sched_up_rate_limit_us = $('f-url').value || 20000;
+  c.sched_down_rate_limit_us = $('f-drl').value || 30000;
+  c.cpuset_background = $('f-bg').value || '0-1';
+  c.cpuset_system_background = $('f-sbg').value || '0-2';
+  c.long_ms = $('f-long').value || 500;
+  c.double_ms = $('f-double').value || 300;
 
-async function save() {
-  const on = (id) => document.getElementById(id).checked ? '1' : '0';
-  const v = (id, dflt) => document.getElementById(id).value || dflt;
-  const lines = [
-    '# 由 WebUI 写入；字段含义见模块 README',
-    'sched_enabled=' + on('sched_enabled'),
-    'battery_overlay_enabled=' + on('battery_overlay_enabled'),
-    'adb_keep_enabled=' + on('adb_keep_enabled'),
-    'pen_enabled=' + on('pen_enabled'),
-    'sched_upmigrate=' + v('sched_upmigrate', 98),
-    'sched_downmigrate=' + v('sched_downmigrate', 90),
-    'sched_rotate_big=' + v('sched_rotate_big', 0),
-    'sched_up_rate_limit_us=' + v('sched_up_rate_limit_us', 20000),
-    'sched_down_rate_limit_us=' + v('sched_down_rate_limit_us', 30000),
-    'cpuset_background=' + v('cpuset_background', '0-1'),
-    'cpuset_system_background=' + v('cpuset_system_background', '0-2'),
-    'device_name=NVTCapacitivePen',
-    'long_ms=' + v('long_ms', 500),
-    'double_ms=' + v('double_ms', 300),
-  ];
-  for (const b of BUTTONS) for (const g of GESTURES) lines.push(b + '_' + g + '=' + actionOf(b, g));
-
-  const b64 = utf8ToB64(lines.join('\n') + '\n');
-  const cmd = 'mkdir -p /data/adb/nabu_toolbox && echo ' + b64 + ' | base64 -d > ' + CONF +
-              ' && chmod 644 ' + CONF + ' && sh ' + APPLY + ' >/dev/null 2>&1';
-  const r = await sh(cmd);
-  status(r.errno === 0
-    ? '已保存并应用（电池容量修正需重启）'
-    : '保存失败：' + (r.stderr || r.errno));
-  refreshState();
-}
-
-async function refreshState() {
-  const r = await sh('tail -n 4 /data/local/tmp/nabu_toolbox.log 2>/dev/null');
-  if (r.errno === 0 && (r.stdout || '').trim()) {
-    status(document.getElementById('status').textContent + '\n' + r.stdout.trim());
+  for (const [b] of BUTTONS) {
+    const box = $('map-' + b);
+    for (const [g] of GESTURES) {
+      const sel = box.querySelector('[data-key="' + b + '_' + g + '_type"]');
+      const inp = box.querySelector('[data-key="' + b + '_' + g + '_param"]');
+      const t = sel.value;
+      const p = (inp.value || '').trim();
+      c[b + '_' + g] = t === 'none' ? 'none' : (t === 'shot' ? 'shot:' : t + ':' + p);
+    }
   }
 }
 
-buildMapping();
-document.getElementById('save').addEventListener('click', save);
-document.getElementById('reload').addEventListener('click', load);
-load();
+/* ── 导航 ── */
+function show(view) {
+  state.view = view;
+  for (const v of ['home', 'sched', 'battery', 'adb', 'pen']) {
+    $('view-' + v).hidden = (v !== view);
+  }
+  $('back').hidden = (view === 'home');
+  $('savebar').hidden = (view === 'home');
+  $('apptitle').textContent = view === 'home' ? 'nabu 工具箱'
+    : view === 'sched' ? '调度与核心分配'
+    : view === 'battery' ? '电池容量显示修正'
+    : view === 'adb' ? 'ADB 保活' : '触控笔侧键';
+  window.scrollTo(0, 0);
+}
+
+/* ── 状态 ── */
+async function refreshStatus() {
+  const cmd = 'cat /proc/sys/kernel/sched_upmigrate 2>/dev/null; ' +
+              'cat /proc/sys/kernel/sched_downmigrate 2>/dev/null; ' +
+              "ps -A -o ARGS 2>/dev/null | grep -c '[p]enbtnd --config'; " +
+              'test -e /product/overlay/BatteryCapacity.apk && echo mounted || echo absent';
+  const r = await sh(cmd);
+  if (r.errno !== 0) return;
+  const lines = (r.stdout || '').trim().split('\n');
+  const up = (lines[0] || '—').replace(/\s+/g, ' ');
+  const down = (lines[1] || '—').replace(/\s+/g, ' ');
+  const pen = (lines[2] || '0').trim();
+  const overlay = (lines[3] || '').trim();
+  $('st-margins').textContent = up + ' / ' + down;
+  $('st-pen').textContent = pen !== '0' ? '运行中' : '未运行';
+  const ov = overlay === 'mounted' ? '已挂载' : '未挂载（重启后生效）';
+  $('st-overlay').textContent = ov;
+  $('st-overlay-2').textContent = ov;
+}
+
+async function load() {
+  const r = await sh('cat ' + CONF);
+  if (r.errno !== 0) { toast('读取配置失败'); return; }
+  state.cfg = parseConf(r.stdout);
+  fillInputs();
+  refreshStatus();
+}
+
+/* ── 事件 ── */
+for (const row of document.querySelectorAll('[data-go]')) {
+  row.addEventListener('click', (ev) => {
+    if (ev.target.closest('.switch')) return;
+    show(row.dataset.go);
+  });
+}
+
+for (const id of ['sw-sched', 'sw-battery', 'sw-adb', 'sw-pen']) {
+  $(id).addEventListener('change', async () => {
+    collectInputs();
+    if (await writeAndApply()) {
+      toast('已应用' + (id === 'sw-battery' ? '（重启后生效）' : ''));
+      refreshStatus();
+    }
+  });
+}
+for (const id of ['sw-battery-2', 'sw-adb-2', 'sw-pen-2']) {
+  $(id).addEventListener('change', async () => {
+    const map = { 'sw-battery-2': 'sw-battery', 'sw-adb-2': 'sw-adb', 'sw-pen-2': 'sw-pen' };
+    $(map[id]).checked = $(id).checked;
+    collectInputs();
+    if (await writeAndApply()) { toast('已应用'); refreshStatus(); }
+  });
+}
+
+$('save').addEventListener('click', async () => {
+  collectInputs();
+  if (await writeAndApply()) { toast('已保存并应用'); refreshStatus(); }
+});
+$('back').addEventListener('click', () => show('home'));
+$('refresh').addEventListener('click', load);
+$('back').hidden = true;
+
+load().then(() => show('home'));
 </script>
 </body>
 </html>
