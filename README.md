@@ -5,6 +5,8 @@
 
 小米平板 5（`nabu`，HyperOS 3 / Android 16）的四合一 KernelSU 模块。原先分属 `sched-tuning`、
 `battery-fix`、`adb-enable`、`pen-buttons` 四个模块，现在合并成一个，在管理器的模块页（WebUI）里逐个开关。
+那四个分支已于 2026-12-02 删除（本仓库同时从 `nabu-os3-a16-module` 改名为 `nabu-os3-a16-toolbox`），
+但它们的 release 资产仍在 Releases 里，需要单独安装或回退时可以直接下载。
 
 ## 功能与生效时机
 
