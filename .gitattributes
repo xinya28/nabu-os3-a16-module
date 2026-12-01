@@ -1,0 +1,4 @@
+* text=auto eol=lf
+bin/penbtnd binary
+*.apk binary
+*.jks binary

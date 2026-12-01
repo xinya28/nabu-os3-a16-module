@@ -1,0 +1,121 @@
+name: build-toolbox
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - toolbox
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  # 与本项目其它 APK 相同的签名密钥；内核侧按证书固定，公开属设计如此
+  KEYSTORE_PASSWORD: "n4bu-KSU-2026-7f3a9c5e"
+  KEY_ALIAS: "ksu-manager"
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验脚本语法
+        run: |
+          set -e
+          for f in service.sh apply.sh adb_keep.sh post-fs-data.sh customize.sh uninstall.sh; do
+            sh -n "$f"
+            echo "ok $f"
+          done
+
+      - name: 安装 aarch64 交叉编译器
+        run: |
+          set -e
+          sudo apt-get update
+          # libc6-dev-arm64-cross 提供目标平台头文件；省略它编译器会退回到宿主机 /usr/include
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          test -f /usr/aarch64-linux-gnu/include/bits/wordsize.h
+
+      - name: 编译守护进程
+        run: |
+          set -e
+          mkdir -p bin
+          aarch64-linux-gnu-gcc -O2 -Wall -Wextra -static -o bin/penbtnd src/penbtnd.c
+          file bin/penbtnd
+          file bin/penbtnd | grep -q 'ARM aarch64' || { echo "bin/penbtnd 不是 aarch64 程序"; exit 1; }
+
+      - name: 定位 Android build-tools
+        run: |
+          set -euo pipefail
+          bt_dir="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools"
+          BT=$(ls -d "$bt_dir"/* | sort -V | tail -n1)
+          echo "build-tools: $BT"
+          test -x "$BT/aapt2"
+          test -x "$BT/apksigner"
+          test -x "$BT/zipalign"
+          echo "BT=$BT" >> "$GITHUB_ENV"
+
+      - name: 编译并签名电池容量 overlay
+        run: |
+          set -euo pipefail
+          grep -Fq '<item name="battery.capacity">8720</item>' res/xml/power_profile.xml
+          mkdir -p build overlay
+          "$BT/aapt2" compile --dir res -o build/res.zip
+          "$BT/aapt2" link \
+            -o build/BatteryCapacity.apk \
+            -I framework-res-stub.apk \
+            --manifest AndroidManifest.xml \
+            --auto-add-overlay \
+            build/res.zip
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml build/BatteryCapacity.apk \
+            | grep -q ':isStatic.*=true'
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml build/BatteryCapacity.apk \
+            | grep -q ':targetPackage.*"android"'
+          "$BT/zipalign" -f -p 4 build/BatteryCapacity.apk build/aligned.apk
+          "$BT/apksigner" sign \
+            --ks keystore/ksu-manager.jks \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEYSTORE_PASSWORD" \
+            --min-sdk-version 26 \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled false \
+            --v4-signing-enabled false \
+            --out overlay/BatteryCapacity.apk \
+            build/aligned.apk
+          "$BT/apksigner" verify --print-certs overlay/BatteryCapacity.apk
+
+      - name: 打包
+        run: |
+          set -e
+          NAME=nabu_toolbox-$(grep '^version=' module.prop | cut -d= -f2 | sed 's/^v//').zip
+          mkdir -p out/zip
+          cp -r module.prop customize.sh post-fs-data.sh service.sh apply.sh adb_keep.sh uninstall.sh \
+                etc bin overlay webroot skip_mount README.md LICENSE THIRD_PARTY_NOTICES.md out/zip/
+          chmod 755 out/zip/*.sh out/zip/bin/penbtnd
+          chmod 644 out/zip/module.prop out/zip/etc/config.conf \
+                    out/zip/overlay/BatteryCapacity.apk out/zip/skip_mount
+          (cd out/zip && zip -qr "../../$NAME" .)
+          sha256sum "$NAME" > "$NAME.sha256"
+          unzip -l "$NAME"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-zip
+          path: |
+            ${{ env.NAME }}
+            ${{ env.NAME }}.sha256
+
+      - name: 创建 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.NAME }}
+            ${{ env.NAME }}.sha256
+          generate_release_notes: true

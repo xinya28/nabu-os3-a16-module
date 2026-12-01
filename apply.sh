@@ -1,0 +1,97 @@
+#!/system/bin/sh
+# 按配置应用/还原各项功能。service.sh（开机、看门狗）与 WebUI（保存后）都会调用。
+#   apply.sh        全部应用
+#   apply.sh sched  只处理调度（看门狗用）
+
+MODDIR=$(cd "${0%/*}" 2>/dev/null && pwd)
+[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/nabu_toolbox
+
+CONF=/data/adb/nabu_toolbox/config.conf
+LOG=/data/local/tmp/nabu_toolbox.log
+
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+cfg() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+val() { v=$(cfg "$1"); [ -n "$v" ] || v=$2; echo "$v"; }
+
+apply_sched() {
+	if [ "$(cfg sched_enabled)" = "1" ]; then
+		up=$(val sched_upmigrate 98)
+		down=$(val sched_downmigrate 90)
+		rot=$(val sched_rotate_big 0)
+		url=$(val sched_up_rate_limit_us 20000)
+		drl=$(val sched_down_rate_limit_us 30000)
+		bg=$(val cpuset_background 0-1)
+		sbg=$(val cpuset_system_background 0-2)
+		echo "$up $up" > /proc/sys/kernel/sched_upmigrate 2>/dev/null
+		echo "$down $down" > /proc/sys/kernel/sched_downmigrate 2>/dev/null
+		echo "$rot" > /proc/sys/kernel/sched_walt_rotate_big_tasks 2>/dev/null
+		for p in /sys/devices/system/cpu/cpufreq/policy*; do
+			[ -w "$p/schedutil/up_rate_limit_us" ] || continue
+			echo "$url" > "$p/schedutil/up_rate_limit_us" 2>/dev/null
+			echo "$drl" > "$p/schedutil/down_rate_limit_us" 2>/dev/null
+		done
+		echo "$bg" > /dev/cpuset/background/cpus 2>/dev/null
+		echo "$sbg" > /dev/cpuset/system-background/cpus 2>/dev/null
+		log "sched on: up=$up down=$down rot=$rot rate=$url/$drl cpuset=$bg/$sbg"
+	else
+		# ROM 默认值，详见 README 的对照表
+		echo "95 95" > /proc/sys/kernel/sched_upmigrate 2>/dev/null
+		echo "85 85" > /proc/sys/kernel/sched_downmigrate 2>/dev/null
+		echo 1 > /proc/sys/kernel/sched_walt_rotate_big_tasks 2>/dev/null
+		for p in /sys/devices/system/cpu/cpufreq/policy*; do
+			[ -w "$p/schedutil/up_rate_limit_us" ] || continue
+			echo 0 > "$p/schedutil/up_rate_limit_us" 2>/dev/null
+			echo 1000 > "$p/schedutil/down_rate_limit_us" 2>/dev/null
+		done
+		echo "0-2" > /dev/cpuset/background/cpus 2>/dev/null
+		echo "0-3" > /dev/cpuset/system-background/cpus 2>/dev/null
+		log "sched off: rom defaults restored"
+	fi
+}
+
+apply_adb() {
+	if [ "$(cfg adb_keep_enabled)" = "1" ]; then
+		if ! pgrep -f adb_keep.sh >/dev/null 2>&1; then
+			setsid sh "$MODDIR/adb_keep.sh" >/dev/null 2>&1 &
+			log "adb_keep started"
+		fi
+	else
+		if pkill -f adb_keep.sh 2>/dev/null; then
+			log "adb_keep stopped"
+		fi
+	fi
+}
+
+apply_pen() {
+	if [ "$(cfg pen_enabled)" = "1" ]; then
+		if [ ! -x "$MODDIR/bin/penbtnd" ]; then
+			log "bin/penbtnd missing or not executable"
+			return
+		fi
+		if ! pgrep -f "penbtnd --config" >/dev/null 2>&1; then
+			"$MODDIR/bin/penbtnd" --config "$CONF" >> "$LOG" 2>&1 &
+			log "penbtnd started"
+		fi
+	else
+		if pkill -f "penbtnd --config" 2>/dev/null; then
+			log "penbtnd stopped"
+		fi
+	fi
+}
+
+report_battery() {
+	if [ "$(cfg battery_overlay_enabled)" = "1" ]; then
+		if [ -e /product/overlay/BatteryCapacity.apk ]; then
+			log "battery overlay: active"
+		else
+			log "battery overlay: enabled, takes effect after reboot"
+		fi
+	else
+		log "battery overlay: disabled (needs reboot to take effect either way)"
+	fi
+}
+
+case "$1" in
+	sched) apply_sched ;;
+	*) apply_sched; apply_adb; apply_pen; report_battery ;;
+esac
