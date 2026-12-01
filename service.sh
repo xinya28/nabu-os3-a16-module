@@ -51,7 +51,7 @@ while true; do
 
 	# 守护进程掉线就拉起来
 	if [ "$(sed -n 's/^pen_enabled=//p' "$CONF" | head -1)" = "1" ]; then
-		if ! pgrep -f "penbtnd --config" >/dev/null 2>&1; then
+		if ! ps -A -o ARGS 2>/dev/null | grep -q '[p]enbtnd --config'; then
 			sh "$MODDIR/apply.sh" >/dev/null 2>&1
 		fi
 	fi

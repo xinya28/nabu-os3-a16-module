@@ -49,17 +49,35 @@ apply_sched() {
 	fi
 }
 
+adb_running() {
+	ps -A -o ARGS 2>/dev/null | grep -q '[a]db_keep\.sh'
+}
+
 apply_adb() {
-	if [ "$(cfg adb_keep_enabled)" = "1" ]; then
-		if ! pgrep -f adb_keep.sh >/dev/null 2>&1; then
+	want=$(cfg adb_keep_enabled)
+	if [ "$want" = "1" ]; then
+		if adb_running; then
+			log "adb: enabled, already running"
+		else
 			setsid sh "$MODDIR/adb_keep.sh" >/dev/null 2>&1 &
-			log "adb_keep started"
+			sleep 1
+			log "adb: enabled, started (running=$(adb_running && echo yes || echo no))"
 		fi
 	else
-		if pkill -f adb_keep.sh 2>/dev/null; then
-			log "adb_keep stopped"
+		if adb_running; then
+			pkill -f adb_keep.sh 2>/dev/null
+			sleep 1
+			adb_running && pkill -9 -f adb_keep.sh 2>/dev/null
+			sleep 1
+			log "adb: disabled, stopped (running=$(adb_running && echo yes || echo no))"
+		else
+			log "adb: disabled, already stopped"
 		fi
 	fi
+}
+
+pen_running() {
+	ps -A -o ARGS 2>/dev/null | grep -q '[p]enbtnd --config'
 }
 
 apply_pen() {
@@ -68,13 +86,22 @@ apply_pen() {
 			log "bin/penbtnd missing or not executable"
 			return
 		fi
-		if ! pgrep -f "penbtnd --config" >/dev/null 2>&1; then
+		if pen_running; then
+			log "pen: enabled, already running"
+		else
 			"$MODDIR/bin/penbtnd" --config "$CONF" >> "$LOG" 2>&1 &
-			log "penbtnd started"
+			sleep 1
+			log "pen: enabled, started (running=$(pen_running && echo yes || echo no))"
 		fi
 	else
-		if pkill -f "penbtnd --config" 2>/dev/null; then
-			log "penbtnd stopped"
+		if pen_running; then
+			pkill -f "penbtnd --config" 2>/dev/null
+			sleep 1
+			pen_running && pkill -9 -f "penbtnd --config" 2>/dev/null
+			sleep 1
+			log "pen: disabled, stopped (running=$(pen_running && echo yes || echo no))"
+		else
+			log "pen: disabled, already stopped"
 		fi
 	fi
 }
