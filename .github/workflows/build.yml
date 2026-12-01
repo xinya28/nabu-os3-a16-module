@@ -28,7 +28,9 @@ jobs:
         run: |
           set -e
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+          # libc6-dev-arm64-cross 提供目标平台的头文件；省略它编译器会退回到宿主机 /usr/include
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          test -f /usr/aarch64-linux-gnu/include/bits/wordsize.h
 
       - name: 编译守护进程
         run: |
