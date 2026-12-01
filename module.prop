@@ -1,7 +1,7 @@
 id=nabu_toolbox
 name=nabu 工具箱
-version=v1.0.2
-versionCode=3
+version=v1.0.3
+versionCode=4
 author=xinya28
 description=四合一模块：调度与核心分配固化、电池容量显示修正、ADB 保活、触控笔侧键映射。在管理器 WebUI 里逐个开关；调度、ADB、侧键即时生效，电池容量修正需重启。
 updateJson=https://raw.githubusercontent.com/xinya28/nabu-os3-a16-toolbox/main/update.json

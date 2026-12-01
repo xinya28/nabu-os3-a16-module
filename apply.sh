@@ -13,12 +13,19 @@ log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 cfg() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
 val() { v=$(cfg "$1"); [ -n "$v" ] || v=$2; echo "$v"; }
 
-# 串行化：WebUI 保存与 service.sh 的监督循环可能同时调用，并发会拉起重复的守护进程
+# 串行化：WebUI 保存与 service.sh 的监督循环可能同时调用，并发会拉起重复的守护进程。
+# 锁里记 pid，持有者已消失就接管，避免进程被杀后留下死锁让所有开关失效。
 LOCK=/data/local/tmp/nabu_toolbox.apply.lock
 if ! mkdir "$LOCK" 2>/dev/null; then
-	exit 0
+	holder=$(cat "$LOCK/pid" 2>/dev/null)
+	if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+		exit 0
+	fi
+	rm -rf "$LOCK"
+	mkdir "$LOCK" 2>/dev/null || exit 0
 fi
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK" 2>/dev/null' EXIT INT TERM
 
 apply_sched() {
 	if [ "$(cfg sched_enabled)" = "1" ]; then
@@ -93,11 +100,17 @@ apply_pen() {
 			log "bin/penbtnd missing or not executable"
 			return
 		fi
+		n=$(ps -A -o ARGS 2>/dev/null | grep -c '[p]enbtnd --config')
+		if [ "$n" -gt 1 ]; then
+			pkill -f "penbtnd --config" 2>/dev/null
+			sleep 1
+			log "pen: $n instances found, killed all to restart one"
+		fi
 		if pen_running; then
 			log "pen: enabled, already running"
 		else
 			"$MODDIR/bin/penbtnd" --config "$CONF" >> "$LOG" 2>&1 &
-			sleep 1
+			sleep 2
 			log "pen: enabled, started (running=$(pen_running && echo yes || echo no))"
 		fi
 	else
