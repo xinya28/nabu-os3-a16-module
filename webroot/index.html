@@ -592,7 +592,7 @@ function collectInputs() {
 }
 
 /* ── 导航 ── */
-function show(view) {
+function render(view) {
   state.view = view;
   for (const v of ['home', 'sched', 'battery', 'adb', 'pen']) {
     $('view-' + v).hidden = (v !== view);
@@ -605,6 +605,17 @@ function show(view) {
     : view === 'adb' ? 'ADB 保活' : '触控笔侧键';
   window.scrollTo(0, 0);
 }
+
+// 每次切页写入一条历史记录：系统的返回键会先回到上一级，而不是直接关掉 WebUI
+function go(view) {
+  if (view === state.view) return;
+  try { history.pushState({ view: view }, '', '#' + view); } catch (e) {}
+  render(view);
+}
+
+window.addEventListener('popstate', function (ev) {
+  render((ev.state && ev.state.view) || 'home');
+});
 
 /* ── 状态 ── */
 async function refreshStatus() {
@@ -640,7 +651,7 @@ async function load() {
 for (const row of document.querySelectorAll('[data-go]')) {
   row.addEventListener('click', (ev) => {
     if (ev.target.closest('.switch')) return;
-    show(row.dataset.go);
+    go(row.dataset.go);
   });
 }
 
@@ -683,11 +694,13 @@ $('diag').addEventListener('click', async () => {
   await sh('mkdir -p /data/adb/nabu_toolbox && printf %s ' + JSON.stringify(report).replace(/^"|"$/g, "'").replace(/'/g, "'\\''") +
            " > /data/adb/nabu_toolbox/webui-diag.txt 2>/dev/null; echo done");
 });
-$('back').addEventListener('click', () => show('home'));
+$('back').addEventListener('click', () => { if (state.view !== 'home') history.back(); });
 $('refresh').addEventListener('click', load);
 $('back').hidden = true;
 
-load().then(() => show('home'));
+try { history.replaceState({ view: 'home' }, '', '#home'); } catch (e) {}
+render('home');
+load();
 </script>
 </body>
 </html>
