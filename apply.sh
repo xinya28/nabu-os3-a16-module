@@ -64,26 +64,44 @@ apply_sched() {
 }
 
 adb_running() {
-	ps -A -o ARGS 2>/dev/null | grep -q '[a]db_keep\.sh'
+	pidf=/data/local/tmp/nabu_toolbox.adb_keep.pid
+	[ -f "$pidf" ] || return 1
+	kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null
+}
+
+adb_count() {
+	ps -A -o ARGS 2>/dev/null | grep -c '[a]db_keep\.sh'
+}
+
+kill_all_adb() {
+	for p in $(ps -A -o PID,ARGS 2>/dev/null | grep '[a]db_keep\.sh' | awk '{print $1}'); do
+		kill -9 "$p" 2>/dev/null
+	done
+	rm -f /data/local/tmp/nabu_toolbox.adb_keep.pid
 }
 
 apply_adb() {
 	want=$(cfg adb_keep_enabled)
 	if [ "$want" = "1" ]; then
+		n=$(adb_count)
+		if [ "$n" -gt 1 ]; then
+			kill_all_adb
+			sleep 1
+			log "adb: $n instances found, killed all"
+		fi
 		if adb_running; then
 			log "adb: enabled, already running"
 		else
-			setsid sh "$MODDIR/adb_keep.sh" >/dev/null 2>&1 &
+			sh "$MODDIR/adb_keep.sh" >/dev/null 2>&1 &
+			echo $! > /data/local/tmp/nabu_toolbox.adb_keep.pid
 			sleep 1
 			log "adb: enabled, started (running=$(adb_running && echo yes || echo no))"
 		fi
 	else
-		if adb_running; then
-			pkill -f adb_keep.sh 2>/dev/null
+		if [ "$(adb_count)" -gt 0 ]; then
+			kill_all_adb
 			sleep 1
-			adb_running && pkill -9 -f adb_keep.sh 2>/dev/null
-			sleep 1
-			log "adb: disabled, stopped (running=$(adb_running && echo yes || echo no))"
+			log "adb: disabled, stopped"
 		else
 			log "adb: disabled, already stopped"
 		fi
@@ -91,7 +109,20 @@ apply_adb() {
 }
 
 pen_running() {
-	ps -A -o ARGS 2>/dev/null | grep -q '[p]enbtnd --config'
+	pidf=/data/local/tmp/nabu_toolbox.penbtnd.pid
+	[ -f "$pidf" ] || return 1
+	kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null
+}
+
+pen_count() {
+	ps -A -o ARGS 2>/dev/null | grep -c '[p]enbtnd --config'
+}
+
+kill_all_pen() {
+	for p in $(ps -A -o PID,ARGS 2>/dev/null | grep '[p]enbtnd --config' | awk '{print $1}'); do
+		kill -9 "$p" 2>/dev/null
+	done
+	rm -f /data/local/tmp/nabu_toolbox.penbtnd.pid
 }
 
 apply_pen() {
@@ -100,26 +131,26 @@ apply_pen() {
 			log "bin/penbtnd missing or not executable"
 			return
 		fi
-		n=$(ps -A -o ARGS 2>/dev/null | grep -c '[p]enbtnd --config')
+		n=$(pen_count)
 		if [ "$n" -gt 1 ]; then
-			pkill -f "penbtnd --config" 2>/dev/null
+			kill_all_pen
 			sleep 1
-			log "pen: $n instances found, killed all to restart one"
+			log "pen: $n instances found, killed all"
+			n=0
 		fi
 		if pen_running; then
 			log "pen: enabled, already running"
 		else
 			"$MODDIR/bin/penbtnd" --config "$CONF" >> "$LOG" 2>&1 &
-			sleep 2
+			echo $! > /data/local/tmp/nabu_toolbox.penbtnd.pid
+			sleep 1
 			log "pen: enabled, started (running=$(pen_running && echo yes || echo no))"
 		fi
 	else
-		if pen_running; then
-			pkill -f "penbtnd --config" 2>/dev/null
+		if [ "$(pen_count)" -gt 0 ]; then
+			kill_all_pen
 			sleep 1
-			pen_running && pkill -9 -f "penbtnd --config" 2>/dev/null
-			sleep 1
-			log "pen: disabled, stopped (running=$(pen_running && echo yes || echo no))"
+			log "pen: disabled, stopped"
 		else
 			log "pen: disabled, already stopped"
 		fi

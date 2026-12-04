@@ -165,6 +165,18 @@
 </head>
 <body>
 
+<div id="errbanner" style="display:none;margin:8px 16px;padding:10px 14px;border-radius:12px;background:#f8d7da;color:#842029;font-size:13px"></div>
+<script>
+  function showErr(t) {
+    var b = document.getElementById('errbanner');
+    if (b) { b.textContent = t; b.style.display = 'block'; }
+  }
+  window.onerror = function (msg, src, line) { showErr('JS 报错：' + msg + ' @' + line); };
+  window.addEventListener('unhandledrejection', function (ev) {
+    showErr('JS 异步报错：' + (ev.reason && ev.reason.message ? ev.reason.message : ev.reason));
+  });
+</script>
+
 <header class="appbar">
   <button id="back" hidden aria-label="返回">‹</button>
   <div class="title" id="apptitle">nabu 工具箱</div>
@@ -228,6 +240,18 @@
       <div class="row"><div class="body"><div class="name">迁移门限</div></div><div class="value" id="st-margins">—</div></div>
       <div class="row"><div class="body"><div class="name">侧键守护进程</div></div><div class="value" id="st-pen">—</div></div>
       <div class="row"><div class="body"><div class="name">电池 overlay</div></div><div class="value" id="st-overlay">—</div></div>
+    </div>
+
+    <div class="label">诊断</div>
+    <div class="group">
+      <div class="row tappable" id="diag">
+        <div class="body">
+          <div class="name">检测管理器桥接</div>
+          <div class="desc">确认 WebUI 能否以 root 执行命令</div>
+        </div>
+        <div class="chev">›</div>
+      </div>
+      <div class="note" id="diag-out" style="display:none"></div>
     </div>
   </section>
 
@@ -372,9 +396,40 @@ const GESTURES = [['single', '单击'], ['double', '双击'], ['long', '长按']
 const $ = (id) => document.getElementById(id);
 const state = { cfg: {}, view: 'home' };
 
+function bridge() {
+  return window.ksu || window.kernelsu || window.KSU || null;
+}
+// 该管理器（BakaSU 4.2.0-rc3）的 ksu.exec 是同步的、只接受一个参数、直接返回 stdout 字符串；
+// 这里同时兼容 Promise / {errno,stdout,stderr} / JSON 字符串三种形态。
+// 退出码通过追加 `echo "__rc=$?"` 取得。
 function sh(cmd) {
-  if (!window.ksu || !ksu.exec) return Promise.resolve({ errno: -1, stdout: '', stderr: 'no ksu bridge' });
-  return ksu.exec(cmd, { cwd: '/' });
+  const b = bridge();
+  if (!b || typeof b.exec !== 'function') {
+    return Promise.resolve({ errno: -1, stdout: '', stderr: '未检测到管理器桥接' });
+  }
+  let r;
+  try {
+    r = b.exec(cmd + ' 2>&1; echo "__rc=$?"');
+  } catch (e) {
+    return Promise.resolve({ errno: -1, stdout: '', stderr: String(e) });
+  }
+  const norm = (v) => {
+    if (v == null) return { errno: 0, stdout: '', stderr: '' };
+    if (typeof v === 'string') {
+      const m = v.match(/__rc=(\d+)\s*$/);
+      const rc = m ? parseInt(m[1], 10) : 0;
+      const out = m ? v.slice(0, m.index) : v;
+      return { errno: rc, stdout: out, stderr: '' };
+    }
+    if (typeof v === 'object') {
+      return { errno: (v.errno !== undefined ? v.errno : 0), stdout: v.stdout || '', stderr: v.stderr || '' };
+    }
+    return { errno: 0, stdout: String(v), stderr: '' };
+  };
+  if (r && typeof r.then === 'function') {
+    return r.then(norm, (e) => ({ errno: -1, stdout: '', stderr: String(e) }));
+  }
+  return Promise.resolve(norm(r));
 }
 function b64(s) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(s)));
@@ -425,10 +480,19 @@ function buildConf(c) {
 
 async function writeAndApply() {
   const text = buildConf(state.cfg);
+  // apply.sh 要跑几秒（内部有 sleep），放到后台，避免同步 exec 卡住界面
   const cmd = 'mkdir -p /data/adb/nabu_toolbox && echo ' + b64(text) + ' | base64 -d > ' + CONF +
-              ' && chmod 644 ' + CONF + ' && sh ' + APPLY + ' >/dev/null 2>&1';
+              ' && chmod 644 ' + CONF + ' && ( sh ' + APPLY + ' >/dev/null 2>&1 & )';
   const r = await sh(cmd);
-  if (r.errno !== 0) { toast('保存失败：' + (r.stderr || r.errno)); return false; }
+  if (r.errno !== 0) {
+    toast('保存失败：' + (r.stderr || ('exit ' + r.errno)));
+    return false;
+  }
+  const chk = await sh('sed -n "s/^sched_enabled=//p" ' + CONF);
+  if (!(chk.stdout || '').trim()) {
+    toast('写入后回读失败，配置可能没有生效');
+    return false;
+  }
   return true;
 }
 
@@ -547,9 +611,9 @@ async function refreshStatus() {
   const cmd = 'cat /proc/sys/kernel/sched_upmigrate 2>/dev/null; ' +
               'cat /proc/sys/kernel/sched_downmigrate 2>/dev/null; ' +
               "ps -A -o ARGS 2>/dev/null | grep -c '[p]enbtnd --config'; " +
-              'test -e /product/overlay/BatteryCapacity.apk && echo mounted || echo absent';
+              'test -e /product/overlay/BatteryCapacity.apk && echo mounted || echo absent; ' +
+              "sed -n 's/^version=//p' /data/adb/modules/nabu_toolbox/module.prop 2>/dev/null | head -1";
   const r = await sh(cmd);
-  if (r.errno !== 0) return;
   const lines = (r.stdout || '').trim().split('\n');
   const up = (lines[0] || '—').replace(/\s+/g, ' ');
   const down = (lines[1] || '—').replace(/\s+/g, ' ');
@@ -560,6 +624,8 @@ async function refreshStatus() {
   const ov = overlay === 'mounted' ? '已挂载' : '未挂载（重启后生效）';
   $('st-overlay').textContent = ov;
   $('st-overlay-2').textContent = ov;
+  const ver = (lines[4] || '').trim();
+  if (ver) $('version-pill').textContent = ver;
 }
 
 async function load() {
@@ -599,6 +665,23 @@ for (const id of ['sw-battery-2', 'sw-adb-2', 'sw-pen-2']) {
 $('save').addEventListener('click', async () => {
   collectInputs();
   if (await writeAndApply()) { toast('已保存并应用'); refreshStatus(); }
+});
+$('diag').addEventListener('click', async () => {
+  const box = $('diag-out');
+  const b = bridge();
+  const lines = [];
+  lines.push('桥接对象：' + (window.ksu ? 'window.ksu' : window.kernelsu ? 'window.kernelsu' : window.KSU ? 'window.KSU' : '未找到'));
+  const r = await sh('echo exec-ok; id -u; ls -l ' + CONF + ' 2>&1');
+  lines.push('errno：' + r.errno);
+  if ((r.stdout || '').trim()) lines.push('stdout：' + r.stdout.trim());
+  if ((r.stderr || '').trim()) lines.push('stderr：' + r.stderr.trim());
+  box.textContent = lines.join('\n');
+  box.style.display = 'block';
+
+  // 把报告落到设备上，便于外部排查
+  const report = lines.join(' | ');
+  await sh('mkdir -p /data/adb/nabu_toolbox && printf %s ' + JSON.stringify(report).replace(/^"|"$/g, "'").replace(/'/g, "'\\''") +
+           " > /data/adb/nabu_toolbox/webui-diag.txt 2>/dev/null; echo done");
 });
 $('back').addEventListener('click', () => show('home'));
 $('refresh').addEventListener('click', load);

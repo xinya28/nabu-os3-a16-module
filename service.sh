@@ -49,9 +49,16 @@ while true; do
 		fi
 	fi
 
-	# 守护进程掉线就拉起来
+	# 守护进程掉线就拉起来（用 pidfile 判活，不依赖 ps 的输出可见性）
 	if [ "$(sed -n 's/^pen_enabled=//p' "$CONF" | head -1)" = "1" ]; then
-		if ! ps -A -o ARGS 2>/dev/null | grep -q '[p]enbtnd --config'; then
+		pidf=/data/local/tmp/nabu_toolbox.penbtnd.pid
+		if [ ! -f "$pidf" ] || ! kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null; then
+			sh "$MODDIR/apply.sh" >/dev/null 2>&1
+		fi
+	fi
+	if [ "$(sed -n 's/^adb_keep_enabled=//p' "$CONF" | head -1)" = "1" ]; then
+		pidf=/data/local/tmp/nabu_toolbox.adb_keep.pid
+		if [ ! -f "$pidf" ] || ! kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null; then
 			sh "$MODDIR/apply.sh" >/dev/null 2>&1
 		fi
 	fi
